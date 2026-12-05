@@ -1,0 +1,63 @@
+name: Diagnostico base
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Clonar la base y ejecutar setup.sh
+        run: |
+          git clone https://github.com/chuckstation/xeo.git base
+          cd base
+          git submodule update --init --depth 1 xenia-upstream
+          bash setup.sh > ../setup.out 2>&1 || echo "setup.sh fallo" >> ../setup.out
+
+      - name: Informe
+        run: |
+          cd base
+          {
+            echo "## Diagnostico"
+            echo "### Submodulo"
+            echo '```'
+            git submodule status || true
+            git -C xenia-upstream log -1 --format='%H %cd' || true
+            echo '```'
+            echo "### src y third_party"
+            echo '```'
+            ls -la src third_party 2>&1 | head -15
+            echo '```'
+            echo "### Carpeta patcher en xenia-upstream"
+            echo '```'
+            ls xenia-upstream/src/xenia/patcher 2>&1 | head -30
+            echo '```'
+            echo "### Donde existe patch_db"
+            echo '```'
+            find xenia-upstream/src patches app/src -name 'patch_db*' 2>/dev/null | head -20
+            echo '```'
+            echo "### Referencias a patch_db en CMake"
+            echo '```'
+            grep -rn "patch_db" app/src/main/cpp/CMakeLists.txt 2>&1 | head -10
+            echo '```'
+            echo "### Contenido de patches/"
+            echo '```'
+            ls -R patches 2>&1 | head -60
+            echo '```'
+            echo "### setup.sh"
+            echo '```'
+            head -80 setup.sh
+            echo '```'
+            echo "### Salida de setup.sh"
+            echo '```'
+            head -40 ../setup.out
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
